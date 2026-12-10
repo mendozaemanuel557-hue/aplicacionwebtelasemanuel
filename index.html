@@ -85,6 +85,15 @@
     .stat-note { margin-top: 3px; color: #8a948e; font-size: 10px; }
     .stat-note strong { color: var(--green); font-weight: 650; }
 
+    .security-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: -5px 0 20px; padding: 13px 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+    .security-info { display: flex; align-items: center; gap: 11px; }
+    .security-icon { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 9px; color: var(--green); background: var(--green-soft); }
+    .security-icon svg { width: 17px; height: 17px; }
+    .security-title { font-size: 11px; font-weight: 700; }
+    .security-description { margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .security-status { color: var(--amber); font-weight: 650; }
+    .security-status.is-active { color: var(--green); }
+
     .inventory-panel { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: var(--shadow); }
     .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 19px 21px 16px; }
     .panel-title { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -.2px; }
@@ -166,6 +175,8 @@
       .page-description { max-width: 230px; line-height: 1.5; }
       .page-heading > .button { min-height: 36px; padding: 0 10px; font-size: 0; }
       .page-heading > .button svg { width: 17px; height: 17px; }
+      .security-card { margin-top: -7px; padding: 11px 12px; }
+      .security-card > .button { min-height: 34px; padding: 0 10px; font-size: 10px; }
       .stats { gap: 10px; margin-bottom: 16px; }
       .stat-card { min-height: 106px; padding: 13px; }
       .stat-top { font-size: 10px; }
@@ -241,6 +252,14 @@
           </button>
         </div>
 
+        <section class="security-card" aria-label="Protección de cambios">
+          <div class="security-info">
+            <span class="security-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg></span>
+            <div><div class="security-title">Protección de cambios <span class="security-status" id="securityStatus">No configurada</span></div><div class="security-description">Se solicitará la contraseña para agregar productos y registrar movimientos.</div></div>
+          </div>
+          <button class="button button-secondary" id="securitySettingsButton" type="button">Configurar contraseña</button>
+        </section>
+
         <section class="stats" aria-label="Resumen del inventario">
           <article class="stat-card">
             <div class="stat-top"><span>Productos registrados</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v8.5"/></svg></span></div>
@@ -307,10 +326,24 @@
       <div class="form-actions"><button class="button button-secondary" id="cancelDialog" type="button">Cancelar</button><button class="button button-primary" type="submit">Guardar producto</button></div>
     </form>
   </dialog>
+  <dialog id="securityDialog" aria-labelledby="securityDialogTitle">
+    <div class="modal-header">
+      <div><h2 id="securityDialogTitle">Contraseña de cambios</h2><p id="securityDialogDescription"></p><p class="modal-note">Se guarda en este navegador; no sustituye la autenticación de un servidor.</p></div>
+      <button class="close-button" id="closeSecurityDialog" type="button" aria-label="Cerrar">×</button>
+    </div>
+    <form class="product-form" id="securityForm">
+      <div class="field" id="currentPasswordField"><label for="currentPassword">Contraseña actual</label><input id="currentPassword" type="password" autocomplete="current-password"></div>
+      <div class="field" id="newPasswordField"><label for="newPassword">Nueva contraseña</label><input id="newPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password"></div>
+      <div class="field" id="confirmPasswordField"><label for="confirmPassword">Confirmar contraseña</label><input id="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password"></div>
+      <div class="form-actions"><button class="button button-secondary" id="cancelSecurityDialog" type="button">Cancelar</button><button class="button button-primary" id="submitSecurity" type="submit">Guardar</button></div>
+    </form>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
     const STORAGE_KEY = "bodega-inventory-v1";
+    const PASSWORD_KEY = "bodega-inventory-password-v1";
+    const PASSWORD_ITERATIONS = 120000;
     const starterProducts = [
       { id: "p-1", name: "Cajas de cartón medianas", code: "BOD-001", category: "Embalaje", quantity: 240, minimum: 50, location: "Pasillo A · Estante 02" },
       { id: "p-2", name: "Cinta adhesiva transparente", code: "BOD-002", category: "Embalaje", quantity: 86, minimum: 30, location: "Pasillo A · Estante 04" },
@@ -321,9 +354,13 @@
     ];
 
     const byId = (id) => document.getElementById(id);
-    let products = loadProducts();
     let activeFilter = "";
     let toastTimer;
+    let securityMode = "";
+    let pendingChange = null;
+    let passwordLoadError = false;
+    let products = loadProducts();
+    let credential = loadCredential();
 
     function loadProducts() {
       try {
@@ -347,6 +384,104 @@
         showToast("No se guardó el cambio; solo estará disponible en esta sesión.");
         return false;
       }
+    }
+
+    function loadCredential() {
+      try {
+        const saved = localStorage.getItem(PASSWORD_KEY);
+        if (saved === null) return null;
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.salt !== "string" || typeof parsed.hash !== "string") {
+          throw new Error("La contraseña guardada no tiene el formato esperado.");
+        }
+        return parsed;
+      } catch (error) {
+        console.error("No se pudo cargar la contraseña guardada.", error);
+        passwordLoadError = true;
+        showToast("No se pudo leer la contraseña guardada. Revisa el almacenamiento del navegador.");
+        return null;
+      }
+    }
+
+    function bytesToBase64(bytes) {
+      return btoa(String.fromCharCode(...bytes));
+    }
+
+    function base64ToBytes(value) {
+      return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+    }
+
+    async function derivePasswordHash(password, salt) {
+      const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+      return new Uint8Array(await crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt, iterations: PASSWORD_ITERATIONS, hash: "SHA-256" }, key, 256
+      ));
+    }
+
+    async function createCredential(password) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const hash = await derivePasswordHash(password, salt);
+      return { salt: bytesToBase64(salt), hash: bytesToBase64(hash) };
+    }
+
+    async function verifyPassword(password) {
+      const actual = await derivePasswordHash(password, base64ToBytes(credential.salt));
+      const expected = base64ToBytes(credential.hash);
+      if (actual.length !== expected.length) return false;
+      return actual.reduce((difference, byte, index) => difference | (byte ^ expected[index]), 0) === 0;
+    }
+
+    function updateSecurityStatus() {
+      const status = byId("securityStatus");
+      status.textContent = passwordLoadError ? "Error de almacenamiento" : credential ? "Activa" : "No configurada";
+      status.classList.toggle("is-active", Boolean(credential));
+      byId("securitySettingsButton").textContent = passwordLoadError
+        ? "Contraseña no disponible"
+        : credential ? "Cambiar contraseña" : "Configurar contraseña";
+      byId("securitySettingsButton").disabled = passwordLoadError;
+    }
+
+    function openSecurityDialog(mode, change) {
+      securityMode = mode;
+      pendingChange = change || null;
+      const dialog = byId("securityDialog");
+      const currentField = byId("currentPasswordField");
+      const newField = byId("newPasswordField");
+      const confirmField = byId("confirmPasswordField");
+      currentField.hidden = mode !== "authorize" && mode !== "change";
+      newField.hidden = mode === "authorize";
+      confirmField.hidden = mode === "authorize";
+      byId("currentPassword").required = mode === "authorize" || mode === "change";
+      byId("newPassword").required = mode !== "authorize";
+      byId("confirmPassword").required = mode !== "authorize";
+
+      if (mode === "authorize" && credential) {
+        byId("securityDialogTitle").textContent = "Autorizar cambio";
+        byId("securityDialogDescription").textContent = "Ingresa la contraseña para continuar con este cambio.";
+        byId("submitSecurity").textContent = "Autorizar";
+      } else if (mode === "change") {
+        byId("securityDialogTitle").textContent = "Cambiar contraseña";
+        byId("securityDialogDescription").textContent = "Confirma tu contraseña actual y escribe una nueva (mínimo 8 caracteres).";
+        byId("submitSecurity").textContent = "Actualizar contraseña";
+      } else {
+        byId("securityDialogTitle").textContent = "Configurar contraseña";
+        byId("securityDialogDescription").textContent = "Crea una contraseña de al menos 8 caracteres para proteger los cambios.";
+        byId("submitSecurity").textContent = pendingChange ? "Crear y continuar" : "Guardar contraseña";
+      }
+
+      byId("securityForm").reset();
+      byId("currentPassword").setCustomValidity("");
+      byId("newPassword").setCustomValidity("");
+      dialog.showModal();
+      (currentField.hidden ? byId("newPassword") : byId("currentPassword")).focus();
+    }
+
+    function authorizeChange(change) {
+      if (passwordLoadError) {
+        showToast("No se pueden autorizar cambios porque la contraseña guardada no está disponible.");
+        return;
+      }
+      openSecurityDialog(credential ? "authorize" : "setup", change);
     }
 
     function stockStatus(product) {
@@ -451,13 +586,78 @@
         return;
       }
       byId("productCode").setCustomValidity("");
-      products.unshift(product);
-      const saved = saveProducts();
-      render();
-      byId("productDialog").close();
-      if (saved) showToast("Producto agregado al inventario.");
+      authorizeChange(() => {
+        products.unshift(product);
+        const saved = saveProducts();
+        render();
+        byId("productDialog").close();
+        if (saved) showToast("Producto agregado al inventario.");
+      });
     });
     byId("productCode").addEventListener("input", (event) => event.currentTarget.setCustomValidity(""));
+    byId("securitySettingsButton").addEventListener("click", () => {
+      if (passwordLoadError) return;
+      openSecurityDialog(credential ? "change" : "setup");
+    });
+    byId("closeSecurityDialog").addEventListener("click", () => {
+      pendingChange = null;
+      byId("securityDialog").close();
+    });
+    byId("cancelSecurityDialog").addEventListener("click", () => {
+      pendingChange = null;
+      byId("securityDialog").close();
+    });
+    byId("securityDialog").addEventListener("click", (event) => {
+      if (event.target === byId("securityDialog")) {
+        pendingChange = null;
+        byId("securityDialog").close();
+      }
+    });
+    byId("securityDialog").addEventListener("close", () => {
+      pendingChange = null;
+    });
+    byId("securityForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const currentPassword = byId("currentPassword").value;
+      const newPassword = byId("newPassword").value;
+      const confirmPassword = byId("confirmPassword").value;
+      const change = pendingChange;
+      byId("currentPassword").setCustomValidity("");
+      byId("newPassword").setCustomValidity("");
+      byId("confirmPassword").setCustomValidity("");
+
+      try {
+        if ((securityMode === "authorize" && credential) || securityMode === "change") {
+          if (!await verifyPassword(currentPassword)) {
+            byId("currentPassword").setCustomValidity("La contraseña no es correcta.");
+            byId("currentPassword").reportValidity();
+            return;
+          }
+        }
+
+        if (securityMode !== "authorize" || !credential) {
+          if (newPassword !== confirmPassword) {
+            byId("confirmPassword").setCustomValidity("Las contraseñas no coinciden.");
+            byId("confirmPassword").reportValidity();
+            return;
+          }
+          const nextCredential = await createCredential(newPassword);
+          localStorage.setItem(PASSWORD_KEY, JSON.stringify(nextCredential));
+          credential = nextCredential;
+          updateSecurityStatus();
+        }
+
+        byId("securityDialog").close();
+        if (change) change();
+        else showToast(securityMode === "change" ? "Contraseña actualizada." : "Contraseña configurada.");
+      } catch (error) {
+        console.error("No se pudo validar o guardar la contraseña.", error);
+        showToast("No se pudo guardar o validar la contraseña. Inténtalo de nuevo.");
+      }
+    });
+    ["currentPassword", "newPassword", "confirmPassword"].forEach((id) => {
+      byId(id).addEventListener("input", (event) => event.currentTarget.setCustomValidity(""));
+    });
     byId("searchInput").addEventListener("input", render);
     byId("categoryFilter").addEventListener("change", render);
     byId("stockFilter").addEventListener("change", render);
@@ -494,21 +694,21 @@
       if (!button) return;
       const product = products.find((item) => item.id === button.dataset.id);
       if (!product) return;
-      if (button.dataset.action === "add") {
-        product.quantity += 1;
-      } else if (product.quantity > 0) {
-        product.quantity -= 1;
-      } else {
+      if (button.dataset.action === "remove" && product.quantity <= 0) {
         showToast("No hay existencias para registrar una salida.");
         return;
       }
-      const saved = saveProducts();
-      render();
-      if (saved) showToast(button.dataset.action === "add"
-        ? `Entrada registrada: ${product.name}.`
-        : `Salida registrada: ${product.name}.`);
+      authorizeChange(() => {
+        product.quantity += button.dataset.action === "add" ? 1 : -1;
+        const saved = saveProducts();
+        render();
+        if (saved) showToast(button.dataset.action === "add"
+          ? `Entrada registrada: ${product.name}.`
+          : `Salida registrada: ${product.name}.`);
+      });
     });
 
+    updateSecurityStatus();
     render();
   </script>
 </body>
