@@ -94,6 +94,11 @@
     .security-status { color: var(--amber); font-weight: 650; }
     .security-status.is-active { color: var(--green); }
 
+    .search-panel { margin: 0 0 20px; }
+    .search-label { display: block; margin-bottom: 7px; color: #4d5952; font-size: 11px; font-weight: 650; }
+    .search-panel .search-wrap { display: block; max-width: 470px; }
+    .search-panel .search-input { height: 41px; font-size: 12px; }
+
     .inventory-panel { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: var(--shadow); }
     .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 19px 21px 16px; }
     .panel-title { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -.2px; }
@@ -177,6 +182,8 @@
       .page-heading > .button svg { width: 17px; height: 17px; }
       .security-card { margin-top: -7px; padding: 11px 12px; }
       .security-card > .button { min-height: 34px; padding: 0 10px; font-size: 10px; }
+      .search-panel { margin-bottom: 16px; }
+      .search-panel .search-wrap { max-width: none; }
       .stats { gap: 10px; margin-bottom: 16px; }
       .stat-card { min-height: 106px; padding: 13px; }
       .stat-top { font-size: 10px; }
@@ -260,6 +267,14 @@
           <button class="button button-secondary" id="securitySettingsButton" type="button">Configurar contraseña</button>
         </section>
 
+        <div class="search-panel">
+          <label class="search-label" for="searchInput">Buscar productos</label>
+          <label class="search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+            <input class="search-input" id="searchInput" type="search" placeholder="Nombre, código, categoría o ubicación..." aria-label="Buscar productos por nombre, código, categoría o ubicación">
+          </label>
+        </div>
+
         <section class="stats" aria-label="Resumen del inventario">
           <article class="stat-card">
             <div class="stat-top"><span>Productos registrados</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v8.5"/></svg></span></div>
@@ -287,10 +302,6 @@
             </button>
           </div>
           <div class="toolbar">
-            <label class="search-wrap">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
-              <input class="search-input" id="searchInput" type="search" placeholder="Buscar por nombre o código..." aria-label="Buscar productos">
-            </label>
             <select class="filter-select" id="categoryFilter" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option></select>
             <select class="filter-select" id="stockFilter" aria-label="Filtrar por nivel de stock">
               <option value="">Todos los estados</option><option value="ok">Stock suficiente</option><option value="low">Stock bajo</option><option value="out">Agotados</option>
